@@ -1,5 +1,21 @@
 # AI-Powered E-Commerce Intelligence System
 
+**Live app:** <https://deeksha-ecommerce-intelligence.streamlit.app>  ·  **Code:** <https://github.com/deekshadeekshar8-spec/ecommerce-intelligence-system>
+
+## Assignment answers at a glance
+
+| Task | Answer | Details |
+|------|--------|---------|
+| **A1. Revenue per category** | Fitness **105** · Electronics **100** · Home **25** (total 230) | [Section 13](#13-expected-sales-analytics-results) |
+| **A2. Top 2 products by quantity** | **Yoga Mat** (7 units) · **Wireless Mouse** (5 units) | [Section 13](#13-expected-sales-analytics-results) |
+| **A. Cleaning** | Casing standardised ("wireless mouse" → "Wireless Mouse", "electronics" → "Electronics"); O3's missing category inferred as **Fitness** from O5 and flagged as inferred | [Section 13](#13-expected-sales-analytics-results) |
+| **B1. Accuracy of the LLM labels** | **2 / 4 = 50%**. Wrong: R1 (Mixed → Positive), R4 (Neutral → Positive). Both are borderline; see the discussion | [Section 14](#14-the-50-baseline-accuracy) |
+| **B2. Graph + query** | `(Customer)-[:PURCHASED]->(Product)-[:BELONGS_TO]->(Category)`. The query returns **Rahul → Wireless Mouse, Yoga Mat** (verified on a live Neo4j Aura database) | [Section 15](#15-the-synthetic-knowledge-graph-data) |
+
+All numbers are calculated by the code from `data/*.csv`, not hardcoded, and are checked by the test suite (99 tests).
+
+---
+
 A beginner-friendly Streamlit dashboard that demonstrates four skills in one app:
 
 | # | Section | What it shows | Main tool |
@@ -210,8 +226,29 @@ Calculated from `data/orders.csv` (nothing is hardcoded). The dashboard shows am
 
 Accuracy = correct ÷ total = **2 ÷ 4 = 50%**.
 
-- **R1** is *Mixed*, not Positive: it contains praise ("works fine") **and** a serious problem (battery died in a week).
-- **R4** is *Neutral*, not Positive: "okay, nothing special" is lukewarm, not clear satisfaction.
+### Ambiguous and borderline cases
+
+**Clear-cut (the LLM is right):**
+- **R2** "Exactly what I needed, five stars!" is unambiguously **Positive**: explicit praise plus a top rating.
+- **R3** "Arrived broken, waste of money." is unambiguously **Negative**: a defect plus explicit regret about the purchase.
+
+**R1 "Works fine but the battery died in a week." (reference *Mixed*, LLM *Positive*): borderline, but the LLM is still wrong.**
+- The review has a positive clause ("works fine") **and** a negative one (battery died). That is the definition of *Mixed*.
+- Labelling it *Positive* ignores the second half entirely, so this is a real error and not just a matter of taste.
+- It is still debatable whether *Mixed* or *Negative* fits best. The word "but" usually shifts emphasis to what follows, and a battery failing within a week is a serious defect: many customers would rate this 1–2 stars. Two careful annotators could reasonably disagree between *Mixed* and *Negative*.
+- The LLM probably anchored on the opening words "Works fine".
+
+**R4 "It's okay, nothing special." (reference *Neutral*, LLM *Positive*): the most ambiguous case.**
+- "Okay" is mildly positive on its own, but "nothing special" cancels it out. The overall tone is lukewarm, which most annotation guidelines call *Neutral*.
+- On a 5-star scale this would usually be a 3: satisfied enough not to complain, not enough to recommend.
+- The Neutral/weak-Positive boundary is where human annotators disagree most, and LLMs are known to lean towards Positive on polite, mild wording.
+- Calling *Positive* here is a defensible near-miss, not an absurd answer, but it does not match the reference label.
+
+**What this means for the score:**
+- The 50% depends heavily on **where the label boundaries are drawn**. With a 3-class scheme (no *Mixed*), R1 could be scored differently. If borderline errors were given partial credit, the score would be higher.
+- Both errors go **in the same direction** (towards *Positive*). That suggests a positivity bias, which matters more than the raw number: a system using these labels would over-report customer satisfaction.
+- With only **4 reviews**, one changed answer moves accuracy by 25 points. The result shows the kind of mistakes made, not a reliable accuracy estimate. A fair evaluation needs many more reviews, clear written labelling guidelines, and ideally two human annotators, so their agreement can be measured.
+- For comparison, the dashboard can also run Gemini on the same reviews. That result is shown **separately** and never replaces the supplied labels.
 
 The confusion matrix uses the fixed label order **Mixed, Negative, Neutral, Positive** (rows = reference, columns = prediction).
 
