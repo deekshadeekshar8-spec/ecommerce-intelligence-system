@@ -149,7 +149,8 @@ Pick **one** option:
 **Option B – Neo4j Aura (cloud, free tier)**
 1. Create a free instance at <https://neo4j.com/cloud/aura/>.
 2. Download the credentials file it gives you (the password is shown only once).
-3. Use the `neo4j+s://xxxx.databases.neo4j.io` URI, username and password in `.env`. For Aura Free the database name is usually `neo4j`.
+3. Use the `neo4j+s://xxxx.databases.neo4j.io` URI, username and password in `.env`. Copy the values exactly from the credentials file Aura gives you: on newer Aura Free instances the username **and** the database name are the instance ID (for example `6348be2d`), not `neo4j`.
+4. Free instances pause after a few days without use; resume them at <https://console.neo4j.io>.
 
 Then, in the dashboard: **Knowledge Graph → Check connection → Initialize demo graph → Run negative-review query**.
 
@@ -261,12 +262,22 @@ Expected output with the demo data: `Rahul | Wireless Mouse` and `Rahul | Yoga M
 | `Gemini rate limit or quota reached (HTTP 429)` | Too many requests (free tier) | Wait a minute and try again. |
 | `Cannot reach the Neo4j server` | Neo4j not running or wrong URI | Start the database; check `NEO4J_URI`. |
 | `Neo4j rejected the username or password` | Wrong credentials | Check `NEO4J_USERNAME` / `NEO4J_PASSWORD`. |
-| `Database 'x' does not exist` | Wrong `NEO4J_DATABASE` | Usually it should be `neo4j`. |
+| `Database 'x' does not exist` | Wrong `NEO4J_DATABASE` | Local Neo4j: usually `neo4j`. Aura Free: often the instance ID; check your credentials file. |
 | Query returns 0 rows | Graph not initialized yet | Click **Initialize demo graph** first. |
 
 ## 17. Security instructions
 
 - Secrets live **only** in `.env`, which is listed in `.gitignore` and must never be committed.
+- **Deployed on Streamlit Community Cloud?** Put the same values under the app's **Settings → Secrets** instead. That box uses TOML, so every value needs quotes (in `.env` they don't):
+
+  ```toml
+  GEMINI_API_KEY = "your-key"
+  NEO4J_URI = "neo4j+s://xxxx.databases.neo4j.io"
+  NEO4J_USERNAME = "xxxx"
+  NEO4J_PASSWORD = "your-password"
+  NEO4J_DATABASE = "xxxx"
+  ```
+- Never share screenshots that show a key or password. If one leaks, create a new one and delete the old one.
 - `.env.example` contains placeholders only. Values starting with `your-` are treated as "not set".
 - The API key and the Neo4j password are never printed, logged or shown in the dashboard. Error messages are cleaned (`_redact`) in case a service echoes them back.
 - Cypher queries use **parameters** (`$customers`, …) rather than string concatenation, which prevents injection.
@@ -278,6 +289,6 @@ Expected output with the demo data: `Rahul | Wireless Mouse` and `Rahul | Yoga M
 - **Category inference** is a reasoned guess, labelled as such. It is not confirmed source data.
 - **Title Case cleaning** would turn names like "iPhone" into "Iphone"; a real system would use a product master list.
 - **Gemini** output can vary between model versions, and live calls need internet access and a valid key. Live Gemini calls were tested with a real key in December 2026 (`gemini-3.5-flash-lite`: 4/4 sample reviews matched the reference labels). Model output can change over time.
-- **Neo4j** behaviour was tested offline with a fake driver, plus a real driver against an unreachable address (to check error handling). The demo graph and query have **not** been run against a live Neo4j database during development; run them yourself as described in section 10.
+- **Neo4j** behaviour is tested offline with a fake driver, plus a real driver against an unreachable address (to check error handling). In December 2026 the demo graph and query were also run against a live Neo4j Aura Free instance, locally and from the deployed app. The query returned Rahul | Wireless Mouse and Rahul | Yoga Mat, and running the setup twice did not create duplicate nodes.
 - **Knowledge-graph data is synthetic** and unrelated to the order CSV's (customer-less) transactions.
 - Live Gemini results are stored only for the current browser session.
