@@ -14,7 +14,15 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
-from config import EVALUATION_LABEL_ORDER, get_gemini_api_key, get_gemini_model, get_neo4j_settings
+from html import escape
+
+from config import (
+    CURRENCY_SYMBOL,
+    EVALUATION_LABEL_ORDER,
+    get_gemini_api_key,
+    get_gemini_model,
+    get_neo4j_settings,
+)
 from data_cleaning import (
     SOURCE_INFERRED,
     DataValidationError,
@@ -41,31 +49,132 @@ from knowledge_graph import (
     check_connection,
 )
 from sentiment_analysis import SentimentAnalysisError, analyze_batch, analyze_sentiment
-from utils import bar_chart, confusion_matrix_heatmap, format_currency
+from utils import (
+    bar_chart,
+    category_color_map,
+    confusion_matrix_heatmap,
+    donut_chart,
+    format_currency,
+)
 
 APP_TITLE = "AI-Powered E-Commerce Intelligence System"
 
-st.set_page_config(page_title=APP_TITLE, page_icon="📊", layout="wide")
+# Sidebar pages: name -> icon. "Overview" is the landing page; the other
+# four are the assignment's four main sections.
+PAGES: dict[str, str] = {
+    "Overview": "🏠",
+    "Sales Analytics": "📊",
+    "Sentiment Analysis": "💬",
+    "Model Evaluation": "🎯",
+    "Knowledge Graph": "🕸️",
+}
 
-# A little CSS for card-like metric tiles. Everything else uses the theme
-# defined in .streamlit/config.toml.
+st.set_page_config(page_title=APP_TITLE, page_icon="🛒", layout="wide")
+
+# ------------------------------------------------------------------ styling
+# Colors: soft pink (#fdecf3) and mint (#eaf6ef) card backgrounds, deep pink
+# accent. The base theme lives in .streamlit/config.toml.
 st.markdown(
     """
     <style>
-      [data-testid="stMetric"] {
-        background: #ffffff; border: 1px solid #e6e8eb; border-radius: 10px;
-        padding: 14px 16px;
+      .block-container { padding-top: 3.5rem; max-width: 1280px; }
+      h1, h2, h3, h4 { color: #1f2340; }
+
+      /* ---- sidebar ---- */
+      section[data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #fff5f9 0%, #fdf0f5 60%, #f1f9f4 100%);
+        border-right: 1px solid #f6e3eb;
       }
-      .block-container { padding-top: 2rem; max-width: 1200px; }
+      .brand { text-align: center; padding: 8px 0 22px 0; }
+      .brand .logo { font-size: 54px; line-height: 1; }
+      .brand .name { font-size: 21px; font-weight: 700; color: #1f2340; line-height: 1.3; margin-top: 8px; }
+      section[data-testid="stSidebar"] [data-testid="stRadio"],
+      section[data-testid="stSidebar"] [data-testid="stRadio"] > div { width: 100%; }
+      section[data-testid="stSidebar"] div[role="radiogroup"] { gap: 6px; width: 100%; }
+      section[data-testid="stSidebar"] div[role="radiogroup"] > div { width: 100%; }
+      section[data-testid="stSidebar"] [data-testid="stRadioOption"] {
+        width: 100%; padding: 13px 18px; border-radius: 14px; margin: 0; transition: background .15s;
+      }
+      /* hide the round radio dot - the whole row acts as the menu item */
+      section[data-testid="stSidebar"] [data-testid="stRadioOption"] > div > div:first-child { display: none; }
+      section[data-testid="stSidebar"] [data-testid="stRadioOption"] p { font-size: 17px !important; color: #2b2f45; }
+      section[data-testid="stSidebar"] [data-testid="stRadioOption"]:hover { background: #fde6ef; }
+      section[data-testid="stSidebar"] [data-testid="stRadioOption"]:has(input:checked) { background: #fbdbe8; }
+      section[data-testid="stSidebar"] [data-testid="stRadioOption"]:has(input:checked) p { color: #d6457c; font-weight: 600; }
+      .sidebar-note {
+        margin-top: 36px; padding: 22px 14px; border-radius: 18px; text-align: center;
+        background: #eef8f2; color: #2b2f45; font-size: 15px; line-height: 1.5;
+      }
+
+      /* ---- page header ---- */
+      .hero-title { font-size: 40px !important; font-weight: 800; color: #1f2340; line-height: 1.15; margin: 0; }
+      .hero-sub { font-size: 20px !important; color: #5b5f73; margin: 6px 0 0 0; }
+      .page-title { font-size: 30px; font-weight: 800; color: #1f2340; margin: 0 0 4px 0; }
+      .page-sub { color: #6b6f80; margin-bottom: 18px; }
+      .status-pill {
+        display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px;
+        border-radius: 999px; background: #eef8f2; color: #2b2f45; font-size: 14px;
+        float: right; margin-top: 8px;
+      }
+      .status-pill.partial { background: #fff6e6; }
+      .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+      /* ---- KPI cards ---- */
+      .kpi { border-radius: 20px; padding: 22px 22px 18px 22px; height: 100%; }
+      .kpi-pink { background: #fdecf3; }
+      .kpi-green { background: #eaf6ef; }
+      .kpi-top { display: flex; align-items: center; gap: 16px; }
+      .kpi-icon {
+        width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center;
+        justify-content: center; font-size: 28px; color: #fff; flex-shrink: 0;
+      }
+      .kpi-pink .kpi-icon { background: #f27aa6; }
+      .kpi-green .kpi-icon { background: #3aa874; }
+      .kpi-value { font-size: 34px; font-weight: 800; color: #1f2340; line-height: 1.1; }
+      .kpi-label { font-size: 15px; color: #3b3f55; }
+      .kpi-note { margin-top: 14px; font-size: 13px; color: #6b6f80; }
+
+      /* ---- white content cards (containers with a key) ---- */
+      .st-key-card_revenue, .st-key-card_top, .st-key-card_nav {
+        background: #ffffff; border: 1px solid #f3e6ec; border-radius: 20px; padding: 22px 26px;
+      }
+      .card-title { font-size: 21px; font-weight: 700; color: #1f2340; margin-bottom: 6px; }
+      .legend-row { display: flex; align-items: center; gap: 12px; font-size: 17px; padding: 9px 0; color: #1f2340; }
+      .legend-dot { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; }
+      .legend-value { margin-left: auto; font-variant-numeric: tabular-nums; }
+      .rank-row {
+        display: flex; align-items: center; gap: 18px; padding: 12px 16px; margin: 10px 0;
+        border-radius: 999px; background: #fbf7f9; font-size: 17px; color: #1f2340;
+      }
+      .rank-badge {
+        width: 38px; height: 38px; border-radius: 50%; background: #fde6ef; color: #d6457c;
+        display: flex; align-items: center; justify-content: center; font-weight: 700;
+      }
+      .rank-units { margin-left: auto; }
+
+      /* ---- quick navigation buttons ---- */
+      [class*="st-key-qn_"] button {
+        height: 86px; border-radius: 18px; border: none; justify-content: flex-start;
+        padding-left: 24px; font-size: 18px; color: #1f2340;
+      }
+      [class*="st-key-qn_"] button p { font-size: 18px; }
+      .st-key-qn_0 button, .st-key-qn_2 button { background: #fdecf3; }
+      .st-key-qn_1 button, .st-key-qn_3 button { background: #eaf6ef; }
+      [class*="st-key-qn_"] button:hover { filter: brightness(0.97); color: #d6457c; }
+
+      /* ---- existing widgets restyled ---- */
+      [data-testid="stMetric"] {
+        background: #ffffff; border: 1px solid #f3e6ec; border-radius: 16px; padding: 14px 16px;
+      }
       .result-card {
-        border: 1px solid #e6e8eb; border-radius: 10px; padding: 16px 18px;
+        border: 1px solid #f3e6ec; border-radius: 16px; padding: 16px 18px;
         background: #ffffff; margin-bottom: 0.75rem;
       }
       .result-card .tag {
-        display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px;
+        display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px;
         border-radius: 999px; margin-bottom: 8px;
       }
-      .tag-live { background: #e7f0fc; color: #1b5fae; }
+      .tag-live { background: #fde6ef; color: #b8305f; }
       .tag-supplied { background: #f1f1f1; color: #444444; }
     </style>
     """,
@@ -98,10 +207,121 @@ def result_card(tag: str, tag_class: str, sentiment: str, explanation: str | Non
     )
 
 
+def go_to(page: str) -> None:
+    """Button callback: switch the sidebar selection to another page."""
+    st.session_state["page"] = page
+
+
+def page_header(page: str, subtitle: str) -> None:
+    """Title block used on the four section pages."""
+    st.markdown(
+        f"<div class='page-title'>{PAGES[page]} {escape(page)}</div>"
+        f"<div class='page-sub'>{escape(subtitle)}</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def service_status_pill() -> str:
+    """HTML for the header pill. Reports CONFIGURATION only, not connectivity:
+    a key being set does not prove Gemini answers, so we never say "online"."""
+    gemini = "set" if get_gemini_api_key() else "missing"
+    neo4j = "configured" if get_neo4j_settings().is_configured() else "not configured"
+    all_ok = gemini == "set" and neo4j == "configured"
+    dot = "#2fa36b" if all_ok else "#e0a100"
+    css = "status-pill" if all_ok else "status-pill partial"
+    return (
+        f"<div class='{css}'><span class='status-dot' style='background:{dot}'></span>"
+        f"Gemini key: {gemini} · Neo4j: {neo4j}</div>"
+    )
+
+
+def kpi_card(theme: str, icon: str, value: str, label: str, note: str) -> str:
+    return (
+        f"<div class='kpi kpi-{theme}'><div class='kpi-top'><div class='kpi-icon'>{icon}</div>"
+        f"<div><div class='kpi-value'>{escape(value)}</div><div class='kpi-label'>{escape(label)}</div></div></div>"
+        f"<div class='kpi-note'>{escape(note)}</div></div>"
+    )
+
+
+# ================================================================ OVERVIEW
+def render_overview() -> None:
+    head_left, head_right = st.columns([3, 2])
+    with head_left:
+        st.markdown(
+            f"<div class='hero-title'>{APP_TITLE}</div><div class='hero-sub'>Analyze. Understand. Grow.</div>",
+            unsafe_allow_html=True,
+        )
+    with head_right:
+        st.markdown(service_status_pill(), unsafe_allow_html=True)
+    st.write("")
+
+    try:
+        orders, _warnings = cached_sales_data()
+    except (DataValidationError, FileNotFoundError) as error:
+        st.error(f"Sales data could not be loaded: {error}")
+        return
+    reviews = cached_reviews()
+    summary = calculate_summary(orders)
+    baseline = evaluate_baseline(reviews)
+    by_category = revenue_by_category(orders)
+    top_two = top_products(orders, n=2)
+
+    # ---- KPI cards (every value is calculated, notes say where it comes from)
+    cards = [
+        ("pink", CURRENCY_SYMBOL, format_currency(summary["total_revenue"]), "Total Revenue",
+         f"{summary['total_quantity']} units sold"),
+        ("green", "🛍️", str(summary["total_orders"]), "Total Orders", "from data/orders.csv"),
+        ("pink", "⭐", str(len(reviews)), "Reviews", "from data/reviews.csv"),
+        ("green", "🎯", f"{baseline.accuracy:.0%}", "Baseline Accuracy",
+         f"{baseline.correct_count} of {baseline.total} supplied predictions correct"),
+    ]
+    for column, card in zip(st.columns(4), cards):
+        column.markdown(kpi_card(*card), unsafe_allow_html=True)
+    st.write("")
+
+    # ---- revenue donut + top products
+    left, right = st.columns([1.1, 1])
+    with left, st.container(key="card_revenue"):
+        st.markdown("<div class='card-title'>📊 Revenue by Category</div>", unsafe_allow_html=True)
+        chart_col, legend_col = st.columns([1, 1.15], vertical_alignment="center")
+        total = summary["total_revenue"]
+        with chart_col:
+            st.plotly_chart(
+                donut_chart(by_category, "category", "revenue",
+                            f"<b>{format_currency(total)}</b><br>Total"),
+                width="stretch", config={"displayModeBar": False},
+            )
+        with legend_col:
+            colors = category_color_map(list(by_category["category"]))
+            rows = "".join(
+                f"<div class='legend-row'><span class='legend-dot' style='background:{colors[row.category]}'></span>"
+                f"{escape(row.category)}<span class='legend-value'>{format_currency(row.revenue)} "
+                f"({row.revenue / total:.1%})</span></div>"
+                for row in by_category.sort_values("category").itertuples()
+            )
+            st.markdown(rows, unsafe_allow_html=True)
+    with right, st.container(key="card_top"):
+        st.markdown("<div class='card-title'>🏆 Top Products by Quantity</div>", unsafe_allow_html=True)
+        rows = "".join(
+            f"<div class='rank-row'><span class='rank-badge'>{rank}</span>{escape(row.product)}"
+            f"<span class='rank-units'>{int(row.qty)} units</span></div>"
+            for rank, row in enumerate(top_two.itertuples(), start=1)
+        )
+        st.markdown(rows, unsafe_allow_html=True)
+        st.caption("Calculated after cleaning: 'wireless mouse' and 'Wireless Mouse' count as one product.")
+    st.write("")
+
+    # ---- quick navigation
+    with st.container(key="card_nav"):
+        st.markdown("<div class='card-title'>💡 Quick Navigation</div>", unsafe_allow_html=True)
+        for index, (column, page) in enumerate(zip(st.columns(4), list(PAGES)[1:])):
+            with column, st.container(key=f"qn_{index}"):
+                st.button(f"{PAGES[page]}  {page}  →", on_click=go_to, args=(page,), width="stretch")
+
+
 # ======================================================= 1. SALES ANALYTICS
 def render_sales_tab() -> None:
-    st.subheader("Sales Analytics")
-    st.caption("Source: data/orders.csv (5 orders). Every number below is calculated from the file.")
+    page_header("Sales Analytics", "Source: data/orders.csv (5 orders). Every number below is calculated from the file.")
 
     try:
         orders, warnings = cached_sales_data()
@@ -130,7 +350,7 @@ def render_sales_tab() -> None:
     with left:
         st.plotly_chart(
             bar_chart(by_category, "category", "revenue", "Revenue by category",
-                      "Revenue ($)", ",.2f", prefix="$"),
+                      f"Revenue ({CURRENCY_SYMBOL})", ",.0f", prefix=CURRENCY_SYMBOL),
             width="stretch",
         )
     with right:
@@ -142,13 +362,13 @@ def render_sales_tab() -> None:
     left, right = st.columns(2)
     with left:
         st.markdown("**Top two products by quantity**")
-        top_table = top_two.rename(columns={"product": "Product", "qty": "Units sold", "revenue": "Revenue ($)"})
+        top_table = top_two.rename(columns={"product": "Product", "qty": "Units sold", "revenue": f"Revenue ({CURRENCY_SYMBOL})"})
         top_table.insert(0, "Rank", range(1, len(top_table) + 1))
         st.dataframe(top_table, hide_index=True, width="stretch")
     with right:
         st.markdown("**Revenue by category**")
         st.dataframe(
-            by_category.rename(columns={"category": "Category", "revenue": "Revenue ($)"}),
+            by_category.rename(columns={"category": "Category", "revenue": f"Revenue ({CURRENCY_SYMBOL})"}),
             hide_index=True, width="stretch",
         )
 
@@ -158,7 +378,7 @@ def render_sales_tab() -> None:
             columns={
                 "order_id": "Order", "product": "Product", "category": "Category",
                 "category_source": "Category source", "qty": "Qty",
-                "unit_price": "Unit price ($)", "revenue": "Revenue ($)",
+                "unit_price": f"Unit price ({CURRENCY_SYMBOL})", "revenue": f"Revenue ({CURRENCY_SYMBOL})",
             }
         ),
         hide_index=True, width="stretch",
@@ -185,7 +405,7 @@ def render_sales_tab() -> None:
 
 # ================================================= 2. AI SENTIMENT ANALYSIS
 def render_sentiment_tab() -> None:
-    st.subheader("AI Sentiment Analysis (Google Gemini)")
+    page_header("Sentiment Analysis", "Classify product reviews as Positive, Negative, Neutral or Mixed with Google Gemini.")
     reviews = cached_reviews()
 
     if get_gemini_api_key():
@@ -257,7 +477,7 @@ def render_sentiment_tab() -> None:
     st.caption(
         "Sends the 4 sample reviews to Gemini one by one, pausing between calls and retrying "
         "after rate-limit errors. Results feed the separate 'Live Gemini evaluation' in the "
-        "Model Evaluation tab."
+        "Model Evaluation page."
     )
     if st.button("Analyze all sample reviews with Gemini"):
         with st.spinner("Analyzing 4 reviews (this takes a few seconds because of rate-limit pauses)..."):
@@ -287,7 +507,7 @@ def render_sentiment_tab() -> None:
 
 # ===================================================== 3. MODEL EVALUATION
 def render_evaluation_tab() -> None:
-    st.subheader("Model Evaluation (scikit-learn)")
+    page_header("Model Evaluation", "How accurate were the supplied predictions? Calculated with scikit-learn.")
     reviews = cached_reviews()
 
     st.markdown("### Baseline: supplied predictions vs reference labels")
@@ -343,7 +563,7 @@ def render_evaluation_tab() -> None:
     if not batch:
         st.info(
             "No live Gemini predictions yet. Run **Analyze all sample reviews with Gemini** in "
-            "the AI Sentiment Analysis tab. Until then, no claim is made about Gemini's accuracy."
+            "the Sentiment Analysis page. Until then, no claim is made about Gemini's accuracy."
         )
         return
     live = pd.DataFrame(batch)
@@ -384,7 +604,7 @@ digraph {
 
 
 def render_graph_tab() -> None:
-    st.subheader("Knowledge Graph (Neo4j)")
+    page_header("Knowledge Graph", "Customers, products, categories and reviews as a Neo4j graph.")
     st.warning(
         "**Synthetic demonstration data.** orders.csv and reviews.csv contain no customer IDs, so "
         "the customers (Rahul, Priya), their purchases and their reviews below are invented for "
@@ -473,22 +693,33 @@ def render_graph_tab() -> None:
 
 
 # ================================================================= layout
-st.title(APP_TITLE)
-st.caption("Sales analytics · Gemini sentiment analysis · scikit-learn evaluation · Neo4j knowledge graph")
+RENDERERS = {
+    "Overview": render_overview,
+    "Sales Analytics": render_sales_tab,
+    "Sentiment Analysis": render_sentiment_tab,
+    "Model Evaluation": render_evaluation_tab,
+    "Knowledge Graph": render_graph_tab,
+}
 
-tab_sales, tab_sentiment, tab_eval, tab_graph = st.tabs(
-    ["📈 Sales Analytics", "🤖 AI Sentiment Analysis", "🎯 Model Evaluation", "🕸️ Knowledge Graph"]
-)
-# Each tab is isolated: an unexpected error in one tab is shown there and
-# does not stop the other tabs from rendering.
-for tab, render in (
-    (tab_sales, render_sales_tab),
-    (tab_sentiment, render_sentiment_tab),
-    (tab_eval, render_evaluation_tab),
-    (tab_graph, render_graph_tab),
-):
-    with tab:
-        try:
-            render()
-        except Exception as error:  # noqa: BLE001 - last-resort guard for the UI
-            st.error(f"This section hit an unexpected error: {type(error).__name__}: {error}")
+with st.sidebar:
+    st.markdown(
+        "<div class='brand'><div class='logo'>🛒</div>"
+        "<div class='name'>E-Commerce<br>Intelligence</div></div>",
+        unsafe_allow_html=True,
+    )
+    selected_page = st.radio(
+        "Navigation", list(PAGES), key="page",
+        format_func=lambda name: f"{PAGES[name]}   {name}",
+        label_visibility="collapsed",
+    )
+    st.markdown(
+        "<div class='sidebar-note'>🌱<br>Smarter Insights.<br>Better Decisions.</div>",
+        unsafe_allow_html=True,
+    )
+
+# Each page is isolated: an unexpected error is shown on that page only and
+# never stops the sidebar or the other pages from working.
+try:
+    RENDERERS[selected_page]()
+except Exception as error:  # noqa: BLE001 - last-resort guard for the UI
+    st.error(f"This section hit an unexpected error: {type(error).__name__}: {error}")

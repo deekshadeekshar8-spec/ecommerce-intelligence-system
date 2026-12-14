@@ -29,6 +29,10 @@ DATA_DIR = PROJECT_ROOT / "data"
 ORDERS_CSV = DATA_DIR / "orders.csv"
 REVIEWS_CSV = DATA_DIR / "reviews.csv"
 
+# Currency symbol used in the dashboard. The CSV has no currency column, so
+# this is a display choice only - change it to "$", "€", etc. if you prefer.
+CURRENCY_SYMBOL = "₹"
+
 # ---------------------------------------------------------------- sentiment
 # The four labels the whole project agrees on.
 SENTIMENT_LABELS: tuple[str, ...] = ("Positive", "Negative", "Neutral", "Mixed")

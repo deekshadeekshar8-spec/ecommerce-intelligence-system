@@ -22,6 +22,7 @@ The app answers four questions:
 
 ## 2. Main features
 
+- **Overview page** (landing page): revenue, orders, reviews and baseline accuracy cards, a revenue-by-category donut, the top-2 products and quick links to the four sections. A sidebar menu switches between pages.
 - Data validation with clear error messages (missing columns, bad quantities, negative prices, duplicate IDs).
 - Safe inference of a missing category, with the reason shown in the dashboard.
 - Gemini sentiment analysis with **JSON schema output**, strict validation, and friendly errors for missing keys, rate limits, network problems and invalid answers.
@@ -64,7 +65,7 @@ ecommerce-intelligence-system/
 │   ├── test_sentiment_analysis.py
 │   ├── test_evaluation.py
 │   └── test_knowledge_graph.py  # Offline tests with a fake Neo4j driver
-├── .streamlit/config.toml  # Light theme for the dashboard (no secrets)
+├── .streamlit/config.toml  # Pink/green light theme for the dashboard (no secrets)
 ├── .env.example            # Template for your .env file (placeholders only)
 ├── .gitignore
 ├── requirements.txt
@@ -180,7 +181,7 @@ python knowledge_graph.py
 
 ## 13. Expected sales analytics results
 
-Calculated from `data/orders.csv` (nothing is hardcoded):
+Calculated from `data/orders.csv` (nothing is hardcoded). The dashboard shows amounts in ₹; the CSV has no currency column, so the symbol is a display setting (`CURRENCY_SYMBOL` in `config.py`).
 
 | Metric | Value |
 |--------|-------|

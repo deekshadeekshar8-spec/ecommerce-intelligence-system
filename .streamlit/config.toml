@@ -1,10 +1,10 @@
 # Streamlit theme (safe to commit - contains no secrets).
 [theme]
 base = "light"
-primaryColor = "#257de0"
-backgroundColor = "#f7f8fa"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#191919"
+primaryColor = "#d6457c"
+backgroundColor = "#fcf9fb"
+secondaryBackgroundColor = "#fdf0f5"
+textColor = "#1f2340"
 font = "sans serif"
 
 [browser]
