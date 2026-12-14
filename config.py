@@ -43,7 +43,13 @@ EVALUATION_LABEL_ORDER: list[str] = ["Mixed", "Negative", "Neutral", "Positive"]
 # ---------------------------------------------------------------- Gemini
 # To change the model: set GEMINI_MODEL in your .env file, or edit the default
 # below. See https://ai.google.dev/gemini-api/docs/models for current names.
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+# Flash-Lite is used because sentiment labelling is a simple task: in testing
+# (Dec 2026) it answered in ~1 s and labelled all 4 sample reviews correctly,
+# while gemini-3.8-flash took 35-260 s per review because of its "thinking" step.
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+# Maximum seconds to wait for one Gemini answer before showing an error.
+GEMINI_TIMEOUT_SECONDS = 60.0
 
 # Seconds to wait between calls in batch mode (protects free-tier rate limits).
 BATCH_DELAY_SECONDS = 4.0

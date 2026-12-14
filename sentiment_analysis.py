@@ -24,7 +24,13 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
-from config import BATCH_DELAY_SECONDS, SENTIMENT_LABELS, get_gemini_api_key, get_gemini_model
+from config import (
+    BATCH_DELAY_SECONDS,
+    GEMINI_TIMEOUT_SECONDS,
+    SENTIMENT_LABELS,
+    get_gemini_api_key,
+    get_gemini_model,
+)
 
 MAX_REVIEW_LENGTH = 5000
 
@@ -188,7 +194,12 @@ def _translate_api_exception(error: Exception) -> SentimentAnalysisError:
             )
         return GeminiAPIError(f"Gemini API error (HTTP {code}): {detail or 'no details'}")
 
-    if isinstance(error, (httpx.TransportError, ConnectionError, TimeoutError)):
+    if isinstance(error, (httpx.TimeoutException, TimeoutError)):
+        return NetworkError(
+            f"Gemini did not answer within {GEMINI_TIMEOUT_SECONDS:g} seconds. "
+            "The model may be busy - try again, or set GEMINI_MODEL to a faster model."
+        )
+    if isinstance(error, (httpx.TransportError, ConnectionError)):
         return NetworkError("Could not reach the Gemini API. Check your internet connection.")
 
     return GeminiAPIError(f"Unexpected error calling Gemini: {type(error).__name__}")
@@ -199,12 +210,22 @@ def create_gemini_client():
     api_key = get_gemini_api_key()
     if not api_key:
         raise MissingAPIKeyError(
-            "GEMINI_API_KEY is not set. Copy .env.example to .env, add your key, "
-            "and restart the app."
+            "GEMINI_API_KEY is not set. Locally: copy .env.example to .env, add your key "
+            "and restart the app. On Streamlit Cloud: add GEMINI_API_KEY under the app's "
+            "Settings → Secrets."
         )
     from google import genai
+    from google.genai import types
 
-    return genai.Client(api_key=api_key)
+    # timeout: never let the dashboard wait forever.
+    # attempts=1: no hidden SDK retries - batch mode does its own, visible retries.
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            timeout=int(GEMINI_TIMEOUT_SECONDS * 1000),  # milliseconds
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
 
 
 # -------------------------------------------------------------- main API

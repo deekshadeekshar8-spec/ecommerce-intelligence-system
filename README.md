@@ -120,7 +120,7 @@ pip install -r requirements.txt
 
 ```
 GEMINI_API_KEY=...your key...
-GEMINI_MODEL=gemini-3.8-flash
+# GEMINI_MODEL=gemini-3.5-flash-lite   (optional)
 NEO4J_URI=neo4j://localhost:7687
 NEO4J_USERNAME=neo4j
 NEO4J_PASSWORD=...your password...
@@ -135,7 +135,7 @@ Both Gemini and Neo4j are **optional**. The app still runs without them; those s
 2. Click **Create API key**.
 3. Paste the key into `.env` as `GEMINI_API_KEY=...`. Never paste it into a `.py` file.
 
-**Changing the model:** set `GEMINI_MODEL` in `.env`, or change `DEFAULT_GEMINI_MODEL` in `config.py`. The default is `gemini-3.8-flash`, listed as a current stable model on Google's [deprecations page](https://ai.google.dev/gemini-api/docs/deprecations) in December 2026. Model names change over time, so if you get a "model not found (HTTP 404)" error, pick a current name from <https://ai.google.dev/gemini-api/docs/models>.
+**Changing the model:** set `GEMINI_MODEL` in `.env`, or change `DEFAULT_GEMINI_MODEL` in `config.py`. The default is `gemini-3.5-flash-lite`. In testing (December 2026) it answered in about 1 second and labelled all 4 sample reviews correctly, while `gemini-3.8-flash` took 35–260 seconds per review because of its built-in "thinking" step. Each call stops after 60 seconds (`GEMINI_TIMEOUT_SECONDS` in `config.py`) and shows an error instead of waiting forever. Model names change over time, so if you get a "model not found (HTTP 404)" error, pick a current name from <https://ai.google.dev/gemini-api/docs/models>.
 
 ## 10. Configure Neo4j
 
@@ -254,7 +254,8 @@ Expected output with the demo data: `Rahul | Wireless Mouse` and `Rahul | Yoga M
 | `running scripts is disabled on this system` | PowerShell policy blocks `activate` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | `ModuleNotFoundError: No module named 'streamlit'` | Virtual environment not active | Run `.venv\Scripts\activate`, then `pip install -r requirements.txt`. |
 | `[WinError 206] The filename or extension is too long` during install | The project folder path is very long (Windows 260-character limit) | Move the project to a short path such as `C:\projects\ecommerce-intelligence-system`. |
-| `GEMINI_API_KEY is not set` | No `.env` file or placeholder value | Create `.env` from `.env.example` and restart the app. |
+| `GEMINI_API_KEY is not set` | No `.env` file or placeholder value | Create `.env` from `.env.example` and restart the app. On Streamlit Cloud, add it under Settings → Secrets. |
+| `Gemini did not answer within 60 seconds` | Model busy or slow | Try again, or set `GEMINI_MODEL` to a faster model. |
 | `Gemini rejected the API key (HTTP 401/403)` | Wrong or revoked key | Create a new key in Google AI Studio. |
 | `Gemini model '…' was not found (HTTP 404)` | Model name retired | Set `GEMINI_MODEL` to a current model name. |
 | `Gemini rate limit or quota reached (HTTP 429)` | Too many requests (free tier) | Wait a minute and try again. |
@@ -276,7 +277,7 @@ Expected output with the demo data: `Rahul | Wireless Mouse` and `Rahul | Yoga M
 - **Tiny datasets:** 5 orders and 4 reviews are for demonstration. The metrics show that the method works, not real business performance.
 - **Category inference** is a reasoned guess, labelled as such. It is not confirmed source data.
 - **Title Case cleaning** would turn names like "iPhone" into "Iphone"; a real system would use a product master list.
-- **Gemini** output can vary between model versions, and live calls need internet access and a valid key. Live Gemini calls were **not** run during development (no key was available); that path was tested with a fake client only.
+- **Gemini** output can vary between model versions, and live calls need internet access and a valid key. Live Gemini calls were tested with a real key in December 2026 (`gemini-3.5-flash-lite`: 4/4 sample reviews matched the reference labels). Model output can change over time.
 - **Neo4j** behaviour was tested offline with a fake driver, plus a real driver against an unreachable address (to check error handling). The demo graph and query have **not** been run against a live Neo4j database during development; run them yourself as described in section 10.
 - **Knowledge-graph data is synthetic** and unrelated to the order CSV's (customer-less) transactions.
 - Live Gemini results are stored only for the current browser session.

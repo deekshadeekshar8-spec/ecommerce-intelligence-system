@@ -153,6 +153,22 @@ def test_api_failures_raise_and_do_not_fabricate(error, expected_type):
         analyze_sentiment("Great product", client=client)
 
 
+def test_timeout_gives_clear_message():
+    client = MockGeminiClient(error=httpx.ReadTimeout("slow"))
+    with pytest.raises(NetworkError, match="did not answer within"):
+        analyze_sentiment("Great product", client=client)
+
+
+def test_real_client_has_timeout_and_no_hidden_retries(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", FAKE_KEY)
+    from config import GEMINI_TIMEOUT_SECONDS
+    from sentiment_analysis import create_gemini_client
+
+    options = create_gemini_client()._api_client._http_options
+    assert options.timeout == int(GEMINI_TIMEOUT_SECONDS * 1000)
+    assert options.retry_options.attempts == 1
+
+
 def test_invalid_model_output_raises():
     client = MockGeminiClient('{"sentiment": "Ecstatic", "explanation": "x"}')
     with pytest.raises(InvalidResponseError):
