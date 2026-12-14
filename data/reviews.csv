@@ -1,0 +1,5 @@
+review_id,review_text,reference_label,supplied_llm_prediction
+R1,"Works fine but the battery died in a week.",Mixed,Positive
+R2,"Exactly what I needed, five stars!",Positive,Positive
+R3,"Arrived broken, waste of money.",Negative,Negative
+R4,"It's okay, nothing special.",Neutral,Positive
